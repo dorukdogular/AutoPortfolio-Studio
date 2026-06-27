@@ -46,7 +46,7 @@ const LayoutTab: React.FC<LayoutTabProps> = ({ data, setData }) => {
             onClick={() => handleLayoutChange(layout.id)}
             className={`cursor-pointer p-3 rounded-lg border-2 flex flex-col gap-3 transition-all ${
               data.layoutId === layout.id
-                ? 'border-indigo-500 scale-105 bg-gray-700/50'
+                ? 'border-indigo-500 bg-gray-700/50 shadow-lg shadow-indigo-500/30'
                 : 'border-gray-600 hover:border-gray-500'
             }`}
           >
