@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { PortfolioData, Theme } from '../../../types';
 import { generatePreviewHtml } from '../../../services/portfolioGenerator';
 
@@ -12,7 +12,7 @@ const PREVIEW_CONTENT_WIDTH = 1280;
 
 const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
     const [htmlSrcDoc, setHtmlSrcDoc] = useState('');
-    const [scale, setScale] = useState(1);
+    const [containerWidth, setContainerWidth] = useState(0);
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -21,21 +21,16 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
         setHtmlSrcDoc(html);
     }, [data, theme]);
 
-    const updateScale = useCallback(() => {
-        if (containerRef.current) {
-            const containerWidth = containerRef.current.offsetWidth;
-            setScale(containerWidth / PREVIEW_CONTENT_WIDTH);
-        }
-    }, []);
-
     useEffect(() => {
-        updateScale();
-        const observer = new ResizeObserver(updateScale);
-        if (containerRef.current) {
-            observer.observe(containerRef.current);
-        }
+        const el = containerRef.current;
+        if (!el) return;
+        // ResizeObserver fires once on observe (gives initial size) then on every resize
+        const observer = new ResizeObserver(([entry]) => {
+            setContainerWidth(entry.contentRect.width);
+        });
+        observer.observe(el);
         return () => observer.disconnect();
-    }, [updateScale]);
+    }, []);
 
     useEffect(() => {
         const handleMessage = (e: MessageEvent) => {
@@ -56,6 +51,8 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
         return () => window.removeEventListener('message', handleMessage);
     }, []);
 
+    const scale = containerWidth > 0 ? containerWidth / PREVIEW_CONTENT_WIDTH : 0;
+
     return (
         <div className="w-full h-full bg-gray-800 rounded-lg shadow-lg overflow-hidden flex flex-col">
             <div className="bg-gray-700 px-4 py-2 flex items-center flex-shrink-0">
@@ -68,20 +65,36 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
                     Live Preview
                 </div>
             </div>
-            <div ref={containerRef} className="relative flex-1 overflow-hidden">
-                <iframe
-                    ref={iframeRef}
-                    srcDoc={htmlSrcDoc}
-                    title="Portfolio Preview"
-                    style={{
-                        width: `${PREVIEW_CONTENT_WIDTH}px`,
-                        height: `${scale > 0 ? Math.round(100 / scale) : 100}%`,
-                        border: 'none',
-                        transformOrigin: 'top left',
-                        transform: `scale(${scale})`,
-                    }}
-                    sandbox="allow-scripts allow-modals allow-same-origin"
-                />
+            {/*
+              Container is position:relative + overflow:hidden so the
+              1280-px-wide iframe is clipped to the visible area.
+              The iframe is position:absolute so it doesn't affect flex sizing.
+              height: (100/scale)% resolves against the container's definite
+              flex height, giving: container_H / scale px, which after
+              transform:scale(scale) becomes exactly container_H visually.
+            */}
+            <div
+                ref={containerRef}
+                style={{ flex: 1, position: 'relative', overflow: 'hidden' }}
+            >
+                {scale > 0 && (
+                    <iframe
+                        ref={iframeRef}
+                        srcDoc={htmlSrcDoc}
+                        title="Portfolio Preview"
+                        style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: `${PREVIEW_CONTENT_WIDTH}px`,
+                            height: `${100 / scale}%`,
+                            border: 'none',
+                            transformOrigin: 'top left',
+                            transform: `scale(${scale})`,
+                        }}
+                        sandbox="allow-scripts allow-modals allow-same-origin"
+                    />
+                )}
             </div>
         </div>
     );
