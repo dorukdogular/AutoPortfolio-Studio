@@ -75,7 +75,7 @@ const ThemeTab: React.FC<ThemeTabProps> = ({ data, setData, themes, addTheme }) 
           <div
             key={theme.id}
             onClick={() => handleThemeChange(theme.id)}
-            className={`cursor-pointer p-4 rounded-lg border-2 relative transition-all ${data.themeId === theme.id ? 'border-indigo-500 scale-105' : 'border-gray-600 hover:border-gray-500'}`}
+            className={`cursor-pointer p-4 rounded-lg border-2 relative transition-all ${data.themeId === theme.id ? 'border-indigo-500 bg-gray-700/50 shadow-lg shadow-indigo-500/30' : 'border-gray-600 hover:border-gray-500'}`}
           >
             <div className="flex items-center justify-center gap-2 mb-3">
                 <h4 className="font-bold text-sm text-center">{theme.name}</h4>
