@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { PortfolioData, Theme } from '../../../types';
 import { generatePreviewHtml } from '../../../services/portfolioGenerator';
 
@@ -12,7 +12,7 @@ const PREVIEW_CONTENT_WIDTH = 1280;
 
 const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
     const [htmlSrcDoc, setHtmlSrcDoc] = useState('');
-    const [scale, setScale] = useState(1);
+    const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -21,21 +21,18 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
         setHtmlSrcDoc(html);
     }, [data, theme]);
 
-    const updateScale = useCallback(() => {
-        if (containerRef.current) {
-            const containerWidth = containerRef.current.offsetWidth;
-            setScale(containerWidth / PREVIEW_CONTENT_WIDTH);
-        }
-    }, []);
-
     useEffect(() => {
-        updateScale();
-        const observer = new ResizeObserver(updateScale);
-        if (containerRef.current) {
-            observer.observe(containerRef.current);
-        }
+        const el = containerRef.current;
+        if (!el) return;
+        const observer = new ResizeObserver(entries => {
+            const { width, height } = entries[0].contentRect;
+            setContainerSize({ width, height });
+        });
+        observer.observe(el);
+        // Seed initial size
+        setContainerSize({ width: el.offsetWidth, height: el.offsetHeight });
         return () => observer.disconnect();
-    }, [updateScale]);
+    }, []);
 
     useEffect(() => {
         const handleMessage = (e: MessageEvent) => {
@@ -56,6 +53,12 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
         return () => window.removeEventListener('message', handleMessage);
     }, []);
 
+    const scale = containerSize.width > 0 ? containerSize.width / PREVIEW_CONTENT_WIDTH : 1;
+    // Compute the iframe's intrinsic height so that after scaling it exactly fills the container
+    const iframeHeight = scale > 0 && containerSize.height > 0
+        ? Math.round(containerSize.height / scale)
+        : 900;
+
     return (
         <div className="w-full h-full bg-gray-800 rounded-lg shadow-lg overflow-hidden flex flex-col">
             <div className="bg-gray-700 px-4 py-2 flex items-center flex-shrink-0">
@@ -68,14 +71,18 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
                     Live Preview
                 </div>
             </div>
-            <div ref={containerRef} className="relative flex-1 overflow-hidden">
+            {/* overflow:hidden clips the 1280px iframe; position:absolute removes it from flow */}
+            <div ref={containerRef} style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
                 <iframe
                     ref={iframeRef}
                     srcDoc={htmlSrcDoc}
                     title="Portfolio Preview"
                     style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
                         width: `${PREVIEW_CONTENT_WIDTH}px`,
-                        height: `${scale > 0 ? Math.round(100 / scale) : 100}%`,
+                        height: `${iframeHeight}px`,
                         border: 'none',
                         transformOrigin: 'top left',
                         transform: `scale(${scale})`,
