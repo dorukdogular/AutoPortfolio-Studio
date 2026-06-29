@@ -24,7 +24,6 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
     useEffect(() => {
         const el = containerRef.current;
         if (!el) return;
-        // ResizeObserver fires once on observe (gives initial size) then on every resize
         const observer = new ResizeObserver(([entry]) => {
             setContainerWidth(entry.contentRect.width);
         });
@@ -51,7 +50,21 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
         return () => window.removeEventListener('message', handleMessage);
     }, []);
 
-    const scale = containerWidth > 0 ? containerWidth / PREVIEW_CONTENT_WIDTH : 0;
+    // Cap at 1 so we never zoom in beyond native size on very wide screens.
+    // On screens where containerWidth > 1280, show at 1:1 and center.
+    const scale = containerWidth > 0
+        ? Math.min(containerWidth / PREVIEW_CONTENT_WIDTH, 1)
+        : 0;
+
+    // When scale < 1 the iframe is wider than the container in layout space,
+    // so we use position:absolute + overflow:hidden to clip it.
+    // height: (100/scale)% resolves against the container's flex height:
+    //   container_H / scale → after transform:scale(scale) = container_H ✓
+    // When scale = 1 no transform is needed; the iframe fits naturally.
+    const isScaled = scale > 0 && scale < 1;
+    const horizontalOffset = scale > 0 && !isScaled
+        ? Math.round((containerWidth - PREVIEW_CONTENT_WIDTH) / 2)
+        : 0;
 
     return (
         <div className="w-full h-full bg-gray-800 rounded-lg shadow-lg overflow-hidden flex flex-col">
@@ -65,14 +78,7 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
                     Live Preview
                 </div>
             </div>
-            {/*
-              Container is position:relative + overflow:hidden so the
-              1280-px-wide iframe is clipped to the visible area.
-              The iframe is position:absolute so it doesn't affect flex sizing.
-              height: (100/scale)% resolves against the container's definite
-              flex height, giving: container_H / scale px, which after
-              transform:scale(scale) becomes exactly container_H visually.
-            */}
+
             <div
                 ref={containerRef}
                 style={{ flex: 1, position: 'relative', overflow: 'hidden' }}
@@ -85,12 +91,12 @@ const PortfolioPreview: React.FC<PortfolioPreviewProps> = ({ data, theme }) => {
                         style={{
                             position: 'absolute',
                             top: 0,
-                            left: 0,
+                            left: isScaled ? 0 : `${horizontalOffset}px`,
                             width: `${PREVIEW_CONTENT_WIDTH}px`,
-                            height: `${100 / scale}%`,
+                            height: isScaled ? `${100 / scale}%` : '100%',
                             border: 'none',
                             transformOrigin: 'top left',
-                            transform: `scale(${scale})`,
+                            transform: isScaled ? `scale(${scale})` : 'none',
                         }}
                         sandbox="allow-scripts allow-modals allow-same-origin"
                     />
